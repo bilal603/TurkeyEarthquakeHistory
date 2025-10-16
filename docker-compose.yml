@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  earthquake-dashboard:
+    build: .
+    container_name: earthquake-analysis
+    ports:
+      - "8501:8501"  # Streamlit dashboard
+    volumes:
+      # Mount data directory for easy dataset updates
+      - ./data:/app/data:ro
+      # Mount outputs directory to persist generated visualizations
+      - ./outputs:/app/outputs
+      # Optional: Mount source code for development (uncomment for dev mode)
+      # - ./src:/app/src
+    environment:
+      - PYTHONPATH=/app
+      - STREAMLIT_THEME_BASE="light"
+      - STREAMLIT_SERVER_HEADLESS=true
+      - STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - earthquake-net
+
+  # Optional: Add a data analysis service for batch processing
+  earthquake-analysis:
+    build: .
+    container_name: earthquake-batch-analysis
+    profiles: ["analysis"]  # Only start with --profile analysis
+    volumes:
+      - ./data:/app/data:ro
+      - ./outputs:/app/outputs
+    environment:
+      - PYTHONPATH=/app
+    command: python src/data_loader.py
+    networks:
+      - earthquake-net
+
+  # Optional: Jupyter notebook service for development
+  earthquake-jupyter:
+    build: 
+      context: .
+      dockerfile: Dockerfile.jupyter
+    container_name: earthquake-jupyter
+    profiles: ["jupyter"]  # Only start with --profile jupyter
+    ports:
+      - "8888:8888"
+    volumes:
+      - ./:/app
+      - ./data:/app/data
+      - ./outputs:/app/outputs
+    environment:
+      - JUPYTER_ENABLE_LAB=yes
+      - JUPYTER_TOKEN=earthquake123
+    command: jupyter lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root
+    networks:
+      - earthquake-net
+
+networks:
+  earthquake-net:
+    driver: bridge
+
+volumes:
+  outputs-data:
+    driver: local
